@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installed as /etc/logrotate.d/httpd-prerotate/goaccess (no dot in the name, or
+# run-parts skips it). Ubuntu's nginx logrotate config runs it just before rotating,
+# so the last minutes of the old log are counted.
+runuser -u goaccess -- /usr/local/bin/goaccess-update || true

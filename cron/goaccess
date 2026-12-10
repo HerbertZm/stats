@@ -1,0 +1,2 @@
+# Installed as /etc/cron.d/goaccess: refresh the report every 10 minutes.
+*/10 * * * * goaccess /usr/local/bin/goaccess-update

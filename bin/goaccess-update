@@ -1,0 +1,15 @@
+#!/bin/sh
+# Installed as /usr/local/bin/goaccess-update; run as the goaccess user.
+# Adds new nginx log lines to the GoAccess store and rewrites the HTML report.
+set -eu
+LOG=/var/log/nginx/access.log
+OUT=/var/www/stats
+[ -r "$LOG" ] || exit 0
+
+# One run at a time: cron and the logrotate hook can overlap.
+exec 9>/var/lib/goaccess/.lock
+flock -w 120 9 || exit 0
+
+nice -n 10 ionice -c3 goaccess "$LOG" -p /etc/goaccess/heidy.conf -o "$OUT/.next.html" --no-progress
+chmod 640 "$OUT/.next.html"
+mv -f "$OUT/.next.html" "$OUT/index.html"
