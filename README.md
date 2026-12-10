@@ -8,7 +8,7 @@ turns them into a password-protected HTML report.
 | What | Where it comes from | Where you see it |
 | --- | --- | --- |
 | Requests, visitors, pages, status codes, referrers per subdomain | nginx access logs, read by GoAccess | `https://stats.heidy.tools` |
-| Sign-ins to `ranges` | the app itself (`ranges/server/auth.ts`) | ranges Admin page → **Sign-in activity**, and `journalctl` |
+| Sign-ins to `ranges` and `decklist-pastimes` | the apps themselves, one log line per attempt | `journalctl` (step 5); ranges also on its Admin page |
 | Sign-ins to other apps, roughly | login requests in the nginx log | GoAccess → *Requested Files* panel |
 
 Nothing is added to the sites' pages, so nothing changes for visitors. GoAccess counts a
@@ -152,26 +152,35 @@ still rotate daily and keep 14 days, as before.
 
 ## Step 5: Sign-ins
 
-**ranges** records every sign-in attempt itself. It writes one JSON line to its log and a row to
-its SQLite database (kept 90 days, no user identity since there is one shared password):
+Each app with a login writes one JSON line per sign-in attempt and sign-out to its own log
+(journald), in the same shape:
 
 ```
 {"evt":"auth","kind":"login_ok","ip":"203.0.113.7","at":"2026-12-10T14:02:11.512Z"}
 ```
 
-`kind` is one of `login_ok`, `login_failed`, `login_locked` (refused by the 15-minute lockout)
-and `logout`. The ranges Admin page shows counts for the last 24 hours, 7 days and 30 days,
-distinct signed-in addresses, and the latest 20 events. From the shell on heidy-two:
+`kind` is one of `login_ok`, `login_failed`, `login_locked` (refused by a lockout or rate limit)
+and `logout`. A sign-out only counts if it ended a real session. No user names are logged.
+
+| App | Host | Where the lines come from | Extra |
+| --- | --- | --- | --- |
+| `ranges` | heidy-two | `server/auth.ts` | also kept 90 days in SQLite; counts on the Admin page under **Sign-in activity** |
+| `decklist-pastimes` | 144.202.49.22 | `src/app/login/actions.ts` (staff sign-in) | adds `"method":"password"` or `"magic_link"`; the audit table still records who signed in |
+
+Count the last 7 days on a host (change the unit name per app):
 
 ```bash
 sudo journalctl -u ranges --since -7d -o cat | grep '"evt":"auth"' | grep -o '"kind":"[a-z_]*"' | sort | uniq -c
+sudo journalctl -u decklist-pastimes --since -7d -o cat | grep '"evt":"auth"' | grep -o '"kind":"[a-z_]*"' | sort | uniq -c
 ```
 
-**Other apps**, without changing them: in GoAccess open *Requested Files* and look for the login
-URL (for example `POST /api/auth/login`). With *Status Codes*, 2xx responses are successful
-sign-ins and 401s are wrong passwords. For exact numbers, copy `recordAuthEvent` from
-`ranges/server/auth.ts` into that app's login and logout handlers and keep the same JSON line, so
-the `journalctl` command above works for every app.
+journald keeps these as long as its own size limit allows (often weeks to months). For a quick
+look at what that is on a host: `journalctl --disk-usage`.
+
+To add another app, write the same line from its login and logout handlers: see
+`logAuthEvent` in `decklist-pastimes/src/server/auth/auth-events.ts` or `recordAuthEvent` in
+`ranges/server/auth.ts`. Until then GoAccess gives a rough count: open *Requested Files* and look
+for the app's login URL.
 
 ## Step 6: Checking on it
 
