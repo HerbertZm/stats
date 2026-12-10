@@ -43,16 +43,29 @@ stored data and report together stay in the low tens of MB (check with step 6).
 
 ---
 
-## Step 0: Copy this repo to the host
+## Step 0: Put this repo in /opt/stats
 
-From this PC (PowerShell), with your SSH user and the host's address:
+On the host, next to `/opt/ranges`. The folder belongs to your SSH user, so `git pull` needs
+no sudo:
 
-```powershell
-scp -r D:\code\stats you@144.202.49.22:~/stats
+```bash
+sudo install -d -o "$USER" -g "$USER" /opt/stats
+git clone https://github.com/HerbertZm/stats.git /opt/stats
 ```
 
-Or push this repo to GitHub and `git clone` it on the host. After changing a file here, copy it
-again and rerun `install.sh`.
+If the GitHub repo is private and the host has no access to it, copy it from this PC instead
+(PowerShell; after the `install -d` above):
+
+```powershell
+scp -r D:\code\stats\* you@144.202.49.22:/opt/stats/
+```
+
+`/opt/stats` is only the source: `install.sh` copies each file to its place on the system. After
+changing something here, push, then on the host:
+
+```bash
+cd /opt/stats && git pull && sudo sh install.sh <this host's report name>
+```
 
 ## Step 1: Log the site name in nginx
 
@@ -73,7 +86,7 @@ Back up `nginx.conf`, then replace that `access_log` line with the three lines f
 
 ```bash
 sudo cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak-$(date +%F)
-cat ~/stats/nginx/log-format.conf
+cat /opt/stats/nginx/log-format.conf
 sudo nano /etc/nginx/nginx.conf
 ```
 
@@ -104,7 +117,7 @@ Add an A record for the report name (`stats.heidy.tools` → `144.202.49.22`,
 ## Step 3: Install
 
 ```bash
-cd ~/stats && sudo sh install.sh stats.heidy.tools
+cd /opt/stats && sudo sh install.sh stats.heidy.tools
 ```
 
 It installs GoAccess, creates a `goaccess` system user that can read the nginx logs (group `adm`)
@@ -181,7 +194,7 @@ On the host that serves it:
 1. Add the site's nginx server block as usual, **without** its own `access_log` line, so it goes
    to the shared log in the `vhosts` format. (If it needs its own log file, use
    `access_log /var/log/nginx/<site>.access.log vhosts;`, add that file after `"$LOG"` in
-   `bin/goaccess-update`, copy the repo over and rerun `install.sh`.)
+   `bin/goaccess-update`, push, then `git pull` and rerun `install.sh` on the host.)
 2. `sudo nginx -t && sudo systemctl reload nginx`, then `sudo certbot --nginx -d <site>.heidy.tools`.
 3. Nothing to change here. The new host shows up in **Virtual Hosts** after its first requests
    and the next 10-minute update.
